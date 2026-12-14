@@ -1,0 +1,22 @@
+{
+  "events": [
+    {
+      "id": "E0000f",
+      "source": "A",
+      "target": "B0",
+      "barrier_ev": 0.11602003270240857,
+      "prefactor_hz": 10000000000000.0,
+      "accepted_for_kmc": true,
+      "task_id": "w_sia_fragment_001"
+    },
+    {
+      "id": "E0000r",
+      "source": "B0",
+      "target": "A",
+      "barrier_ev": 0.11601362520093517,
+      "prefactor_hz": 10000000000000.0,
+      "accepted_for_kmc": true,
+      "task_id": "w_sia_fragment_001"
+    }
+  ]
+}

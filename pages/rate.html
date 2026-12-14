@@ -1,0 +1,120 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>把一个合格事件变成一次真实跳跃 · 材料模拟实验室</title><link rel="stylesheet" href="../theme/style.css"><header data-base="../"><a href="../index.html">SEAKMC　材料模拟实验室</a><a href="../index.html#course">原子事件</a><a href="../tungsten.html">纯钨跨尺度</a><a href="../practice.html">复现实验</a><a href="../author.html">创建课程</a></header><main><div class="eyebrow">原子事件课程　/　04　共 10 节</div><h1>把一个合格事件变成一次真实跳跃</h1><p>纯钨事件 E0000f 从 A 到 B0。900 K、种子 20261206，本次抽到的等待时间为 0.60423 ps。</p><section class="panel"><h2>跟着做</h2><ol><li>算势垒。正向为鞍点能量减初态能量，反向为同一鞍点减终态能量。两个方向的出发点不同。</li><li>算速率。Γ = ν exp[−E/(kBT)]。Γ 是每秒跳跃率，ν 是假设的前因子 10¹³ s⁻¹，E 是正向势垒，kB 是玻尔兹曼常数，T 是绝对温度。</li><li>算等待时间。当前 A 只有一个已登记出口，平均值为 1/Γ。程序从指数分布抽一次，所以实际等待可能比平均值长。</li></ol></section><section class="panel"><h2>动手核对</h2><div id="experiment" data-kind="rate"><label for="slide" id="unit"></label><input id="slide" type="range"><output id="reading"></output><div id="graph"></div></div><div class="wide"><table><thead><tr><th>方向</th><th>起点</th><th>终点</th><th>势垒 eV</th></tr></thead><tbody><tr><td>正向</td><td>A</td><td>B0</td><td>0.116020</td></tr><tr><td>反向</td><td>B0</td><td>A</td><td>0.116014</td></tr></tbody></table></div></section><details><summary>先想一想　为什么不把反向速率也加到初态的总率里？</summary><p>反向事件从 B0 出发。有限目录只统计当前状态可用的出口，未发现的方向仍可能改变真实逃逸速率。温度滑块只重算公式，不改写已提交的轨迹。</p></details><h2>查原始记录与程序</h2><details><summary>catalog.json</summary><a href="../evidence/catalog.json" download>保存原文件</a><pre>{
+  &quot;events&quot;: [
+    {
+      &quot;id&quot;: &quot;E0000f&quot;,
+      &quot;source&quot;: &quot;A&quot;,
+      &quot;target&quot;: &quot;B0&quot;,
+      &quot;barrier_ev&quot;: 0.11602003270240857,
+      &quot;prefactor_hz&quot;: 10000000000000.0,
+      &quot;accepted_for_kmc&quot;: true,
+      &quot;task_id&quot;: &quot;w_sia_fragment_001&quot;
+    },
+    {
+      &quot;id&quot;: &quot;E0000r&quot;,
+      &quot;source&quot;: &quot;B0&quot;,
+      &quot;target&quot;: &quot;A&quot;,
+      &quot;barrier_ev&quot;: 0.11601362520093517,
+      &quot;prefactor_hz&quot;: 10000000000000.0,
+      &quot;accepted_for_kmc&quot;: true,
+      &quot;task_id&quot;: &quot;w_sia_fragment_001&quot;
+    }
+  ]
+}</pre></details><details><summary>advance.json</summary><a href="../evidence/advance.json" download>保存原文件</a><pre>{
+  &quot;step&quot;: 1,
+  &quot;source&quot;: &quot;A&quot;,
+  &quot;target&quot;: &quot;B0&quot;,
+  &quot;event_id&quot;: &quot;E0000f&quot;,
+  &quot;waiting_time_s&quot;: 6.04225877829134e-13,
+  &quot;time_s&quot;: 6.04225877829134e-13,
+  &quot;total_rate_hz&quot;: 2240352784113.5806,
+  &quot;temperature_k&quot;: 900.0,
+  &quot;seed&quot;: 20261206,
+  &quot;target_fingerprint&quot;: &quot;1fdebddf9ea27844a2998910b3622a51a85bf1c2acf8c02d6e77466da461dc49&quot;,
+  &quot;scope&quot;: &quot;one actual stochastic coordinate/time commit from the verified finite catalog&quot;,
+  &quot;event_search_complete&quot;: false
+}</pre></details><details><summary>atomic_catalog.py</summary><a href="../evidence/atomic_catalog.py" download>保存原文件</a><pre>&quot;&quot;&quot;Stochastic KMC on an explicitly validated, finite atomic-state catalog.&quot;&quot;&quot;
+from __future__ import annotations
+
+import hashlib
+import json
+from copy import deepcopy
+import numpy as np
+
+KB_EV_K = 8.617333262145e-5
+
+
+class AtomicCatalogKMC:
+    def __init__(self, states, events, temperature_k, seed=0, checkpoint=None):
+        self.states = {str(k): np.asarray(v, dtype=float).copy() for k, v in states.items()}
+        if not self.states or any(not isinstance(k, str) for k in states):
+            raise ValueError(&#x27;Atomic catalog needs named coordinate states&#x27;)
+        shapes = {v.shape for v in self.states.values()}
+        if len(shapes) != 1 or any(v.ndim != 2 or v.shape[1] != 3 or not np.all(np.isfinite(v)) for v in self.states.values()):
+            raise ValueError(&#x27;Atomic coordinate states must be finite matching (N,3) arrays&#x27;)
+        self.events = deepcopy(events)
+        if len({e[&#x27;id&#x27;] for e in events})!=len(events):
+            raise ValueError(&#x27;Atomic event IDs must be unique&#x27;)
+        self.temperature = float(temperature_k)
+        if not np.isfinite(self.temperature) or self.temperature &lt;= 0:
+            raise ValueError(&#x27;KMC temperature must be finite and positive&#x27;)
+        self.fingerprint = hashlib.sha256(json.dumps({&#x27;states&#x27;: {k: v.tolist() for k, v in self.states.items()},
+                                                     &#x27;events&#x27;: events, &#x27;temperature&#x27;: self.temperature}, sort_keys=True).encode()).hexdigest()
+        for event in events:
+            if event.get(&#x27;accepted_for_kmc&#x27;) is not True:
+                raise ValueError(&#x27;Unvalidated atomic event rejected by KMC admission gate&#x27;)
+            if event[&#x27;source&#x27;] not in self.states or event[&#x27;target&#x27;] not in self.states:
+                raise ValueError(&#x27;Atomic event must connect stored coordinate states&#x27;)
+            if not np.isfinite(event[&#x27;barrier_ev&#x27;]) or event[&#x27;barrier_ev&#x27;] &lt; 0:
+                raise ValueError(&#x27;Atomic barrier must be finite and nonnegative&#x27;)
+            if not np.isfinite(event[&#x27;prefactor_hz&#x27;]) or event[&#x27;prefactor_hz&#x27;] &lt;= 0:
+                raise ValueError(&#x27;Atomic event prefactor must be finite and positive&#x27;)
+        self.rng = np.random.default_rng(seed)
+        self.state = next(iter(self.states))
+        self.time_s = 0.
+        self.steps = 0
+        if checkpoint:
+            if checkpoint[&#x27;fingerprint&#x27;] != self.fingerprint:
+                raise ValueError(&#x27;Atomic KMC checkpoint catalog mismatch&#x27;)
+            self.state = checkpoint[&#x27;state&#x27;]; self.time_s = checkpoint[&#x27;time_s&#x27;]; self.steps = checkpoint[&#x27;steps&#x27;]
+            self.rng.bit_generator.state = checkpoint[&#x27;rng_state&#x27;]
+
+    def step(self):
+        outgoing = [e for e in self.events if e[&#x27;source&#x27;] == self.state]
+        if not outgoing:
+            return None
+        log_rates = np.asarray([np.log(e[&#x27;prefactor_hz&#x27;]) - e[&#x27;barrier_ev&#x27;] / (KB_EV_K * self.temperature) for e in outgoing])
+        maximum = log_rates.max()
+        weights = np.exp(log_rates - maximum)
+        total = float(np.exp(maximum) * weights.sum())
+        if not np.isfinite(total) or total &lt;= 0:
+            raise ValueError(&#x27;Atomic total rate is not representable; change declared temperature/catalog&#x27;)
+        chosen = int(np.searchsorted(np.cumsum(weights), self.rng.random() * weights.sum(), side=&#x27;right&#x27;))
+        event = outgoing[chosen]
+        waiting = -np.log(max(self.rng.random(), np.finfo(float).tiny)) / total
+        before = self.state
+        self.state = event[&#x27;target&#x27;]; self.time_s += float(waiting); self.steps += 1
+        return {&#x27;step&#x27;: self.steps, &#x27;source&#x27;: before, &#x27;target&#x27;: self.state, &#x27;event_id&#x27;: event[&#x27;id&#x27;],
+                &#x27;waiting_time_s&#x27;: float(waiting), &#x27;time_s&#x27;: self.time_s, &#x27;total_rate_hz&#x27;: total,
+                &#x27;coordinates&#x27;: self.states[self.state].copy()}
+
+    def checkpoint(self):
+        return {&#x27;schema&#x27;: &#x27;mlkmc.atomic-catalog.checkpoint.v1&#x27;, &#x27;fingerprint&#x27;: self.fingerprint,
+                &#x27;state&#x27;: self.state, &#x27;time_s&#x27;: self.time_s, &#x27;steps&#x27;: self.steps, &#x27;rng_state&#x27;: self.rng.bit_generator.state}
+
+    def extend_catalog(self, states, events):
+        &quot;&quot;&quot;Append proven states/events without resetting the stochastic stream.
+
+        Existing coordinates and event records are immutable. Historical step
+        ledgers must record the outgoing event IDs used at that sampling time.
+        &quot;&quot;&quot;
+        for key,value in self.states.items():
+            if key not in states or not np.array_equal(value,states[key]):
+                raise ValueError(&#x27;Catalog extension changed an existing coordinate state&#x27;)
+        incoming={e[&#x27;id&#x27;]:e for e in events}
+        if any(e[&#x27;id&#x27;] not in incoming or incoming[e[&#x27;id&#x27;]]!=e for e in self.events):
+            raise ValueError(&#x27;Catalog extension changed an existing event&#x27;)
+        replacement=AtomicCatalogKMC(states,events,self.temperature)
+        replacement.state=self.state;replacement.time_s=self.time_s;replacement.steps=self.steps
+        replacement.rng.bit_generator.state=self.rng.bit_generator.state
+        self.__dict__.update(replacement.__dict__)
+</pre></details><div class="links"><a href="saddle.html">← 上一页</a><a href="../practice.html">运行复现脚本</a><a href="bridge.html">下一页 →</a></div><script src="../theme/experiment.js"></script><footer>离线课程 · 原版 SEAKMC 示例与后续 mlkmc 研发分开记录。归档数据不代表新一轮求力。　<a href="../guide.html">维护教程</a></footer></main><script src="../theme/catalog.js"></script><script src="../theme/platform.js"></script></html>

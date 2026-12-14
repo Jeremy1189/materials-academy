@@ -1,0 +1,16 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>复现实验 · 材料模拟实验室</title><link rel="stylesheet" href="theme/style.css"><header data-base=""><a href="index.html">SEAKMC　材料模拟实验室</a><a href="index.html#course">原子事件</a><a href="tungsten.html">纯钨跨尺度</a><a href="practice.html">复现实验</a><a href="author.html">创建课程</a></header><main><div class="eyebrow">实操教程　/　约 5 分钟</div><h1>用真实坐标重放纯钨的第一次跳跃</h1>
+<div class="split"><section class="panel"><h2>1　准备环境</h2><p>完整解压，在包含 index.html 的目录打开终端。已有 NumPy 时只运行最后一行。示例环境为 Python 3.13。</p><pre>python -m pip install numpy==2.4.4
+python replay.py</pre><p>脚本读取两个已验收的原子状态，按原温度、种子和有限目录重放一次，再独立核对格点占位。</p></section>
+<section class="panel"><h2>2　检查终端输出</h2><pre>E0000f  0.6042258778 ps
+A    40   [3 3 3]
+B0   26   [4 4 4]
+Ni   21.605671 ns
+合金 75.486232 ps
+PASS</pre><small>这里为简写，程序还显示坐标，镍和合金用秒输出。第一行是从源态 A 到 B0 的一次等待。</small></section></div>
+<h2>3　理解程序做了什么</h2><ol><li>打开 <a href="pages/saddle.html">鞍点检查</a>，把滑块拖到第 1 张内点，读取相对能量。</li><li>打开 <a href="pages/rate.html">单通道速率</a>，把温度调回 900 K。平均等待约 0.446 ps，本次抽样 0.604 ps。两者不同是正常的。</li><li>对照 <a href="pages/bridge.html">格点交接</a>，确认间隙仍为 1，空位仍为 0。再用 <a href="tungsten.html">原有课程</a> 中的第一次跳跃与跨格课程查看另一条 C1 轨迹。</li></ol>
+<p><a class="cta" download href="replay.py">下载入口脚本</a> <a href="evidence/states.npz">两态坐标</a>　<a href="evidence/catalog.json">精简事件目录</a>　<a href="evidence/atomic_catalog.py">实际抽样器</a></p>
+<div class="hint">这是归档事件重放和时钟复核。没有重新跑鞍点搜索、GPU 求力或电子结构计算。目录省去了原机器的证明路径，不能代替完整的证明链核验。</div>
+<h2>4　继续计算纯钨退火和位错运动</h2><pre>python -m pip install -r requirements.txt
+python reproduce.py quick
+python reproduce.py full</pre><p>quick 从 C1 的五个对象开始。full 增加背景汇、多次注入和力学求解。Windows 也可以双击 run.cmd 执行 full。此处不会把单次 E0000f 的能垒套用到 C1。</p>
+<footer>离线课程 · 原版 SEAKMC 示例与后续 mlkmc 研发分开记录。归档数据不代表新一轮求力。　<a href="guide.html">维护教程</a></footer></main><script src="theme/catalog.js"></script><script src="theme/platform.js"></script></html>

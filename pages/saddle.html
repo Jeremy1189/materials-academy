@@ -1,0 +1,258 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>纯钨案例：低力为什么仍会被拒绝？ · 材料模拟实验室</title><link rel="stylesheet" href="../theme/style.css"><header data-base="../"><a href="../index.html">SEAKMC　材料模拟实验室</a><a href="../index.html#course">原子事件</a><a href="../tungsten.html">纯钨跨尺度</a><a href="../practice.html">复现实验</a><a href="../author.html">创建课程</a></header><main><div class="eyebrow">原子事件课程　/　03　共 10 节</div><h1>纯钨案例：低力为什么仍会被拒绝？</h1><p>55 个钨原子占据 54 个体心立方格点。我们要找出多出的间隙原子怎样移动到邻位。</p><section class="panel"><h2>跟着做</h2><ol><li>直接用弹性带法（NEB）连接两个端点。候选能差 0.9491 eV，力虽小，最低两条曲率都为负，存在多个下坡方向。</li><li>沿第二条不稳定方向扰动路径，最大扰动 0.18 Å。拖动下方滑块，比较七张路径图像的相对能量。整条路径没有收敛。</li><li>单独检查图像 1。最低两条曲率为 −0.97267 和 +0.26535 eV/Å²。沿唯一负方向向两侧弛豫，分别落到初态和稳定产物，才准入这个事件。</li></ol></section><section class="panel"><h2>动手核对</h2><div id="experiment" data-kind="profile"><label for="slide" id="unit"></label><input id="slide" type="range"><output id="reading"></output><div id="graph"></div></div><div class="wide"><table><thead><tr><th>图像</th><th>能量 eV</th><th>相对初态 eV</th><th>最大力 eV/Å</th></tr></thead><tbody><tr><td>0</td><td>-479.267727</td><td>0.0</td><td>0.0018412</td></tr><tr><td>1</td><td>-479.151707</td><td>0.11602</td><td>9.5353e-06</td></tr><tr><td>2</td><td>-479.247583</td><td>0.020144</td><td>0.07177</td></tr><tr><td>3</td><td>-479.179738</td><td>0.08799</td><td>0.10448</td></tr><tr><td>4</td><td>-479.267582</td><td>0.000145</td><td>0.011757</td></tr><tr><td>5</td><td>-479.171683</td><td>0.096044</td><td>0.10333</td></tr><tr><td>6</td><td>-479.267727</td><td>-0.0</td><td>0.0018412</td></tr></tbody></table></div></section><details><summary>先想一想　图像 1 能量比初态高多少？可以直接用它代表全部路径吗？</summary><p>−479.151707 减去 −479.267727，得到约 0.116020 eV。这个局部事件经过独立检查。不能把整条多峰路径视为已收敛，更不能把 0.9491 eV 当成合格势垒。</p></details><h2>查原始记录与程序</h2><details><summary>images.json</summary><a href="../evidence/images.json" download>保存原文件</a><pre>{
+  &quot;images&quot;: [
+    {
+      &quot;image&quot;: &quot;image_000.json&quot;,
+      &quot;energy_ev&quot;: -479.26772739848843,
+      &quot;fmax_ev_a&quot;: 0.001841231000616174
+    },
+    {
+      &quot;image&quot;: &quot;image_001.json&quot;,
+      &quot;energy_ev&quot;: -479.15170736578597,
+      &quot;fmax_ev_a&quot;: 9.535280737852838e-06
+    },
+    {
+      &quot;image&quot;: &quot;image_002.json&quot;,
+      &quot;energy_ev&quot;: -479.24758344592357,
+      &quot;fmax_ev_a&quot;: 0.071769872171186
+    },
+    {
+      &quot;image&quot;: &quot;image_003.json&quot;,
+      &quot;energy_ev&quot;: -479.17973756680146,
+      &quot;fmax_ev_a&quot;: 0.10448469020192314
+    },
+    {
+      &quot;image&quot;: &quot;image_004.json&quot;,
+      &quot;energy_ev&quot;: -479.26758209461195,
+      &quot;fmax_ev_a&quot;: 0.011756838546641031
+    },
+    {
+      &quot;image&quot;: &quot;image_005.json&quot;,
+      &quot;energy_ev&quot;: -479.17168349420587,
+      &quot;fmax_ev_a&quot;: 0.10333292425397954
+    },
+    {
+      &quot;image&quot;: &quot;image_006.json&quot;,
+      &quot;energy_ev&quot;: -479.2677273984885,
+      &quot;fmax_ev_a&quot;: 0.0018412310006474463
+    }
+  ]
+}</pre></details><details><summary>w.md</summary><a href="../evidence/w.md" download>保存原文件</a><pre># 10.1 纯钨自间隙原子邻位路径
+
+2026 年 12 月 6 日归档
+
+沿用已归档 MNB EAM 势和 55 个钨原子的 3×3×3 BCC 周期胞。把低能自间隙构型整体平移半个 [111] 晶格矢量，并按最小镜像下的总平方位移匹配同种原子的索引。WS 检验确认，多占位由 `[4.7475, 4.7475, 4.7475] Å` 转至 `[6.33, 6.33, 6.33] Å`，最大匹配单原子位移约 1.63 Å。｜[端点匹配](endpoint-mapping.json) · [计算输入](project.json)
+
+| 路径 | 结果 | 物理验收 |
+|---|---|---|
+| 直接 NEB | 最高点相对初态约 0.9491 eV，最大力约 0.00204 eV/Å | 最低两个曲率约 −1.731、−1.730 eV/Å²，候选属于高阶鞍点，目录拒收 |
+| 横向扰动后的 NEB | 用高阶鞍点的第二条不稳定方向扰动路径内点，最大扰动 0.18 Å。最高点的候选能差降到约 0.1160 eV，局部图像力为 9.54×10⁻⁶ eV/Å | 全路径迭代未达收敛要求。图像能量出现多个峰谷，因此对局部最高点继续做独立鞍点检查 |
+
+直接和横向扰动路径使用同一组邻位端点。局部候选和全路径都按其各自的收敛、曲率与双向连通证据记录。候选峰值能差仅用于定位下一步校验。｜[直接路径](search/tasks/w_sia_neighbor_111/result.json) · [扰动依据](transverse/seed.json) · [完整路径回执](transverse/search/tasks/w_sia_neighbor_transverse/result.json) · [逐图像力与能量](transverse/image-audit.json)
+
+## 独立事件验收及 KMC 回放
+
+从横向试算保存的第 1 张内点图像单独核查。最大力为 9.54×10⁻⁶ eV/Å，最低两个曲率为 −0.97267 和 +0.26535 eV/Å²。沿负模的双向弛豫分别连接经检查的初态和产物。正、反势垒为 0.116020、0.116014 eV。占位核对确认多占位跨到 [111] 最近邻，位移约 2.741 Å，同时分裂方向转过约 71.0°。因此，这个具体的通道是一次伴随取向变化的平移，能与同一格点重取向及高阶鞍点候选区分。｜[完整事件证明](transverse/fragment-search/tasks/w_sia_fragment_001/result.json) · [占位与方向复核](transverse/fragment-audit.json)
+
+纯钨试算目录增加一个双向通道。在声明的常数前因子 10¹³ s⁻¹ 下，600、900、1,200 K 的正向单通道速率分别为 1.06×10¹²、2.24×10¹² 和 3.26×10¹² s⁻¹。对这个有限目录，900 K 的已登记源态逃逸速率由空目录的零贡献增加到 2.24×10¹² s⁻¹。KMC 以种子 20261206 提交并回放了一个跃迁，抽到的等待时间为 0.604 ps。该等待时间属于一次随机抽样。真实总逃逸率、其他取向通道的相对权重和振动前因子仍需独立证据。｜[目录](transverse/catalog/catalog.json) · [KMC 提交](transverse/advance.log) · [回放](transverse/replay.log)
+
+10.1 的纯钨代表构型新通道搜索已验收。10.3 的扩展目录覆盖、对象库存交接，以及 09.2 的标定与外推仍分别按原关口推进。
+
+```powershell
+$env:PYTHONPATH = (Get-Location).Path
+$src = &#x27;results/w_sia_neighbor_20261205/transverse&#x27;
+$out = &#x27;results/w_sia_neighbor_reverify&#x27;
+python -m mlkmc.engine.cli run &quot;$src/validate-fragment-project.json&quot; --output &quot;$out/search&quot; --workers 1 --threads 1
+python -m mlkmc.engine.cli export &quot;$src/validate-fragment-project.json&quot; --search-output &quot;$out/search&quot; --output &quot;$out/catalog&quot;
+python -m mlkmc.engine.cli advance &quot;$out/catalog&quot; --temperature 900 --seed 20261206 --output &quot;$out/commit&quot;
+python -m mlkmc.engine.cli replay-step &quot;$out/commit&quot;
+```
+
+[完整平台回归](tests.log) · [机器可读测试记录](tests.xml)
+</pre></details><details><summary>search.py</summary><a href="../evidence/search.py" download>保存原文件</a><pre>&quot;&quot;&quot;Material-independent saddle discovery and conservative event admission.&quot;&quot;&quot;
+from pathlib import Path
+import time,json
+import numpy as np
+from .contracts import AtomicFrame,digest,atomic_json
+from .providers import ase_calculator
+
+def displacement(a,b,frame):
+    from ase.geometry import find_mic
+    d=np.asarray(a)-np.asarray(b)
+    return find_mic(d,frame.cell,frame.pbc)[0] if frame.pbc.any() else d
+
+def distances(a,b,frame,active):
+    n=np.linalg.norm(displacement(a,b,frame)[active],axis=1)
+    return float(np.sqrt(np.mean(n*n))),float(n.max())
+
+
+def neb_seed_positions(source, frames, fixed, translation_gauge, image_count):
+    &quot;&quot;&quot;Validate explicitly seeded NEB interior images and align their gauges.&quot;&quot;&quot;
+    if not isinstance(frames,list) or len(frames)!=image_count-2:
+        raise ValueError(&#x27;NEB seed must supply one frame for every interior image&#x27;)
+    positions=[]
+    for spec in frames:
+        frame=AtomicFrame.from_dict(spec)
+        if (not np.array_equal(frame.numbers,source.numbers) or not np.array_equal(frame.pbc,source.pbc)
+                or not np.allclose(frame.cell,source.cell)):
+            raise ValueError(&#x27;NEB seed frame atom identity or cell differs from the source&#x27;)
+        delta=displacement(frame.positions,source.positions,source)
+        if len(fixed) and np.max(abs(delta[fixed]))&gt;1e-8:
+            raise ValueError(&#x27;NEB seed moves frozen atoms&#x27;)
+        if translation_gauge:
+            delta-=np.average(delta,axis=0,weights=source.atoms().get_masses())
+        positions.append(source.positions+delta)
+    return positions
+
+def search_event(provider,source,task,settings,directory):
+    from ase.constraints import FixAtoms,FixCom
+    from ase.optimize import FIRE
+    from mlkmc.workflows.curvature import lowest_curvatures,CurvatureNotConverged
+    directory=Path(directory);directory.mkdir(parents=True,exist_ok=True);start=time.perf_counter()
+    active=np.asarray(task.get(&#x27;active_indices&#x27;,list(range(len(source.numbers)))),int)
+    if not len(active) or len(set(active.tolist()))!=len(active) or np.any(active&lt;0) or np.any(active&gt;=len(source.numbers)):raise ValueError(&#x27;Invalid active region&#x27;)
+    fixed=np.setdiff1d(np.arange(len(source.numbers)),active);endtol=float(settings.get(&#x27;endpoint_fmax_ev_a&#x27;,.03));saddletol=float(settings.get(&#x27;saddle_fmax_ev_a&#x27;,.04))
+    translation_gauge=not len(fixed) and not provider.spec.get(&#x27;harmonic_boundary&#x27;)
+    threshold=float(settings.get(&#x27;negative_curvature_threshold_ev_a2&#x27;,.002));maximum_seconds=float(settings.get(&#x27;wall_seconds&#x27;,1800))
+    provider.deadline=start+maximum_seconds
+    result={&#x27;schema&#x27;:&#x27;mlkmc.event-proof.v1&#x27;,&#x27;status&#x27;:&#x27;rejected&#x27;,&#x27;accepted_for_kmc&#x27;:False,&#x27;source_fingerprint&#x27;:source.fingerprint,&#x27;provider_fingerprint&#x27;:provider.fingerprint,&#x27;task_id&#x27;:task[&#x27;id&#x27;],&#x27;search_method&#x27;:task.get(&#x27;method&#x27;,&#x27;dimer&#x27;),&#x27;active_indices&#x27;:active.tolist(),&#x27;kinetic_time_assigned&#x27;:False}
+    result[&#x27;validation_scope&#x27;]=&#x27;active_subspace_with_fixed_environment&#x27; if len(fixed) else &#x27;full_atomic_space&#x27;
+    result[&#x27;center_of_mass_gauge_fixed&#x27;]=bool(translation_gauge)
+    endpoint_scope=settings.get(&#x27;endpoint_relaxation_scope&#x27;,&#x27;active&#x27;)
+    if endpoint_scope not in [&#x27;active&#x27;,&#x27;full&#x27;]:raise ValueError(&#x27;Invalid endpoint relaxation scope&#x27;)
+    if endpoint_scope==&#x27;full&#x27;:result[&#x27;validation_scope&#x27;]=&#x27;active_saddle_curvature_with_full_endpoint_force_relaxation&#x27;
+    result[&#x27;endpoint_relaxation_scope&#x27;]=endpoint_scope
+    def evaluate(p):
+        if time.perf_counter()-start&gt;maximum_seconds:raise TimeoutError(&#x27;Event search time budget exhausted&#x27;)
+        r=provider.evaluate(source.moved(p))
+        if r.metadata.get(&#x27;test_fixture&#x27;):raise RuntimeError(&#x27;Protocol fixture is not a physical force engine; event admission refused&#x27;)
+        return r.energy_ev,r.forces_ev_a
+    def atoms(p):
+        a=source.moved(p).atoms();a.set_constraint(FixCom() if translation_gauge else FixAtoms(indices=fixed));a.calc=ase_calculator(provider,source);return a
+    def save(name,p):atomic_json(directory/(name+&#x27;.json&#x27;),source.moved(p).to_dict())
+    def relax(a,name):
+        opt=FIRE(a,logfile=str(directory/(name+&#x27;.log&#x27;)),maxstep=.04,downhill_check=True)
+        ok=bool(opt.run(fmax=endtol,steps=int(settings.get(&#x27;relax_steps&#x27;,400))));save(name,a.positions);return ok
+    def spectrum(p,name,count,seed=None):
+        project=not len(fixed) and not provider.spec.get(&#x27;harmonic_boundary&#x27;)
+        key=digest({&#x27;positions&#x27;:source.moved(p).fingerprint,&#x27;provider&#x27;:provider.fingerprint,&#x27;active&#x27;:active.tolist(),&#x27;settings&#x27;:settings,&#x27;project&#x27;:project,&#x27;count&#x27;:count})
+        from .minimum_cache import minimum_cache
+        cache=minimum_cache(provider,settings);cached=cache.get(key) if name!=&#x27;saddle&#x27; else None;reused=cached is not None
+        if reused:vals,vecs,info=cached
+        else:
+            vals,vecs,info=lowest_curvatures(evaluate,p,active,epsilon_a=float(settings.get(&#x27;hessian_displacement_a&#x27;,1e-4)),count=count,
+                max_matvecs=int(settings.get(&#x27;curvature_max_matvecs&#x27;,450)),tolerance=float(settings.get(&#x27;curvature_relative_tolerance&#x27;,1e-5)),
+                residual_tolerance_ev_a2=float(settings.get(&#x27;curvature_residual_tolerance_ev_a2&#x27;,1e-3)),project_translations=project,initial_vector=seed,
+                progress_callback=lambda n:atomic_json(directory/&#x27;progress.json&#x27;,{&#x27;stage&#x27;:name+&#x27; curvature&#x27;,&#x27;matvecs&#x27;:n,&#x27;elapsed_s&#x27;:time.perf_counter()-start}))
+            if name!=&#x27;saddle&#x27;:cache.put(key,(vals,vecs,info))
+        np.savez_compressed(directory/(name+&#x27;_curvature.npz&#x27;),eigenvalues=vals,eigenvectors=vecs)
+        atomic_json(directory/(name+&#x27;_curvature.json&#x27;),{**info,&#x27;reused_identical_node&#x27;:reused,&#x27;node_cache_key&#x27;:key})
+        return vals,vecs
+    def reject(reason):result[&#x27;reason&#x27;]=reason;return result
+    try:
+        save(&#x27;source&#x27;,source.positions);ea,fa=evaluate(source.positions)
+        result[&#x27;source_energy_ev&#x27;]=ea;result[&#x27;source_fmax_ev_a&#x27;]=float(np.linalg.norm(fa[active],axis=1).max())
+        result[&#x27;source_global_fmax_ev_a&#x27;]=float(np.linalg.norm(fa,axis=1).max())
+        if endpoint_scope==&#x27;full&#x27; and result[&#x27;source_global_fmax_ev_a&#x27;]&gt;endtol:return reject(&#x27;source_not_globally_relaxed&#x27;)
+        if result[&#x27;source_fmax_ev_a&#x27;]&gt;endtol:return reject(&#x27;source_not_relaxed; run the shared relax command first&#x27;)
+        va,ma=spectrum(source.positions,&#x27;source&#x27;,1)
+        if va[0]&lt;-threshold:return reject(&#x27;source_has_negative_mode&#x27;)
+        method=task.get(&#x27;method&#x27;,&#x27;dimer&#x27;);mode=np.zeros_like(source.positions)
+        if method==&#x27;dimer&#x27;:
+            from ase.mep.dimer import DimerControl,MinModeAtoms,MinModeTranslate
+            if &#x27;direction&#x27; in task:mode=np.asarray(task[&#x27;direction&#x27;],float)
+            else:mode[active]=np.random.default_rng(int(task[&#x27;seed&#x27;])).normal(size=(len(active),3))
+            if mode.shape!=source.positions.shape or not np.isfinite(mode).all():raise ValueError(&#x27;Invalid search direction&#x27;)
+            mode[fixed]=0.
+            if translation_gauge:
+                # Use the same mass-weighted COM gauge as ASE FixCom.
+                mode-=np.average(mode,axis=0,weights=source.atoms().get_masses())
+            if np.linalg.norm(mode)&lt;1e-12:raise ValueError(&#x27;Empty search direction&#x27;)
+            mode/=np.linalg.norm(mode);a=atoms(source.positions)
+            with DimerControl(logfile=str(directory/&#x27;dimer_rotation.log&#x27;),eigenmode_logfile=str(directory/&#x27;dimer_modes.log&#x27;),mask=np.isin(np.arange(len(mode)),active).tolist(),
+                    initial_eigenmode_method=&#x27;displacement&#x27;,maximum_translation=float(settings.get(&#x27;maximum_translation_a&#x27;,.08)),max_num_rot=int(settings.get(&#x27;dimer_rotations&#x27;,2))) as control:
+                dimer=MinModeAtoms(a,control=control,eigenmodes=[mode.copy()],random_seed=int(task[&#x27;seed&#x27;]))
+                a.positions+=float(settings.get(&#x27;initial_displacement_a&#x27;,.12))*mode/max(np.linalg.norm(mode,axis=1).max(),1e-12)
+                with MinModeTranslate(dimer,logfile=str(directory/&#x27;dimer_translation.log&#x27;)) as opt:
+                    converged=bool(opt.run(fmax=saddletol,steps=int(settings.get(&#x27;search_steps&#x27;,250))))
+                saddle=a.positions.copy();result[&#x27;search_curvature_ev_a2&#x27;]=float(dimer.get_curvature())
+        elif method==&#x27;neb&#x27;:
+            from ase.mep import NEB
+            final=AtomicFrame.from_dict(task[&#x27;final_frame&#x27;])
+            if not np.array_equal(final.numbers,source.numbers) or not np.array_equal(final.pbc,source.pbc) or not np.allclose(final.cell,source.cell):raise ValueError(&#x27;NEB endpoint atom identity/cell mismatch&#x27;)
+            if len(fixed) and np.max(np.abs(displacement(final.positions,source.positions,source)[fixed]))&gt;1e-8:raise ValueError(&#x27;Frozen environment differs between NEB endpoints&#x27;)
+            proposal_positions=final.positions.copy()
+            if translation_gauge:
+                d=displacement(proposal_positions,source.positions,source)
+                proposal_positions=source.positions+d-np.average(d,axis=0,weights=source.atoms().get_masses())
+            b=atoms(proposal_positions)
+            if not relax(b,&#x27;proposed_target&#x27;):return reject(&#x27;target_relaxation_failed&#x27;)
+            d=displacement(b.positions,source.positions,source)
+            if np.linalg.norm(d[active],axis=1).max()&lt;float(settings.get(&#x27;minimum_separation_a&#x27;,.5)):return reject(&#x27;same_endpoint_basin&#x27;)
+            image_count=int(settings.get(&#x27;images&#x27;,5))
+            if &#x27;intermediate_frames&#x27; in task:
+                interior=neb_seed_positions(source,task[&#x27;intermediate_frames&#x27;],fixed,translation_gauge,image_count)
+                images=[atoms(source.positions),*[atoms(p) for p in interior],atoms(source.positions+d)]
+                result[&#x27;explicit_interior_seed&#x27;]=True
+            else:
+                images=[atoms(source.positions+f*d) for f in np.linspace(0.,1.,image_count)]
+            if settings.get(&#x27;neb_native_batch&#x27;,False):
+                from .batched_neb import ProviderBatchNEB
+                neb=ProviderBatchNEB(images,provider=provider,batch_size=int(settings.get(&#x27;neb_batch_size&#x27;,len(images))),
+                    climb=False,method=&#x27;improvedtangent&#x27;,allow_shared_calculator=True)
+                result[&#x27;neb_native_batch_used&#x27;]=True
+            else:neb=NEB(images,climb=False,method=&#x27;improvedtangent&#x27;,allow_shared_calculator=True)
+            if &#x27;intermediate_frames&#x27; not in task and settings.get(&#x27;idpp&#x27;,True):neb.interpolate(method=&#x27;idpp&#x27;)
+            FIRE(neb,logfile=str(directory/&#x27;neb_prepare.log&#x27;),maxstep=.04).run(fmax=.15,steps=int(settings.get(&#x27;prepare_steps&#x27;,100)))
+            neb.climb=True;converged=bool(FIRE(neb,logfile=str(directory/&#x27;neb_climb.log&#x27;),maxstep=.03).run(fmax=saddletol*.75,steps=int(settings.get(&#x27;search_steps&#x27;,250))))
+            energies=[evaluate(i.positions)[0] for i in images];maximum=int(np.argmax(energies));result[&#x27;path_energies_ev&#x27;]=energies
+            for i,image in enumerate(images):save(f&#x27;image_{i:03d}&#x27;,image.positions)
+            if maximum in (0,len(images)-1):return reject(&#x27;no_interior_saddle&#x27;)
+            saddle=images[maximum].positions.copy();mode=displacement(images[maximum+1].positions,images[maximum-1].positions,source)
+        elif method==&#x27;verify_saddle&#x27;:
+            saddle,=neb_seed_positions(source,[task[&#x27;saddle_frame&#x27;]],fixed,translation_gauge,3)
+            mode=displacement(saddle,source.positions,source)
+            if np.linalg.norm(mode[active])&lt;1e-12:return reject(&#x27;stationary_frame_matches_source&#x27;)
+            _,candidate_forces=evaluate(saddle)
+            converged=bool(np.linalg.norm(candidate_forces[active],axis=1).max()&lt;=saddletol)
+            result[&#x27;stationary_input_verified_as_proposed&#x27;]=True
+        else:raise ValueError(&#x27;Unsupported search method: &#x27;+method)
+        save(&#x27;saddle&#x27;,saddle);es,fs=evaluate(saddle);fmax=float(np.linalg.norm(fs[active],axis=1).max());result.update(saddle_energy_ev=es,saddle_fmax_ev_a=fmax,optimizer_converged=converged)
+        result[&#x27;saddle_global_fmax_ev_a&#x27;]=float(np.linalg.norm(fs,axis=1).max())
+        if result[&#x27;saddle_global_fmax_ev_a&#x27;]&gt;float(settings.get(&#x27;saddle_global_fmax_limit_ev_a&#x27;,float(&#x27;inf&#x27;))):return reject(&#x27;saddle_global_force_gate_failed&#x27;)
+        if not converged or fmax&gt;saddletol:return reject(&#x27;stationary_saddle_force_gate_failed&#x27;)
+        seed=mode[active].ravel();seed=seed/max(np.linalg.norm(seed),1e-12)+ma[:,0]
+        vals,vecs=spectrum(saddle,&#x27;saddle&#x27;,2,seed)
+        result[&#x27;saddle_lowest_eigenvalues_ev_a2&#x27;]=vals.tolist()
+        if np.count_nonzero(vals&lt;-threshold)!=1:return reject(&#x27;saddle_index_not_one&#x27;)
+        v=np.zeros_like(saddle);v[active]=vecs[:,0].reshape(-1,3);v*=float(settings.get(&#x27;downhill_displacement_a&#x27;,.15))/np.linalg.norm(v,axis=1).max()
+        endpoints=[];matches=[]
+        for sign,name in [(-1,&#x27;descent_minus&#x27;),(1,&#x27;descent_plus&#x27;)]:
+            a=atoms(saddle+sign*v)
+            if endpoint_scope==&#x27;full&#x27;:a.set_constraint([])
+            if not relax(a,name):return reject(&#x27;downhill_relaxation_failed&#x27;)
+            p=a.positions.copy();matching=np.arange(len(source.numbers)) if endpoint_scope==&#x27;full&#x27; else active
+            rms,mx=distances(p,source.positions,source,matching);matches.append(rms&lt;.08 and mx&lt;.30);endpoints.append(p)
+        result[&#x27;downhill_source_matches&#x27;]=matches
+        if sum(matches)!=1:return reject(&#x27;downhill_did_not_connect_canonical_source; saved endpoints retained as disconnected fragment&#x27;)
+        target=endpoints[1 if matches[0] else 0]
+        if distances(target,source.positions,source,active)[1]&lt;float(settings.get(&#x27;minimum_separation_a&#x27;,.5)):return reject(&#x27;same_downhill_basin&#x27;)
+        vb,_=spectrum(target,&#x27;target&#x27;,1)
+        if vb[0]&lt;-threshold:return reject(&#x27;target_has_negative_mode&#x27;)
+        eb,fb=evaluate(target);barriers=[es-ea,es-eb]
+        result[&#x27;target_global_fmax_ev_a&#x27;]=float(np.linalg.norm(fb,axis=1).max())
+        if min(barriers)&lt;=0:return reject(&#x27;nonpositive_barrier&#x27;)
+        save(&#x27;target&#x27;,target);np.savez_compressed(directory/&#x27;catalog_states.npz&#x27;,A=source.positions,B=target)
+        result.update(status=&#x27;accepted&#x27;,accepted_for_kmc=True,forward_barrier_ev=barriers[0],reverse_barrier_ev=barriers[1],target_energy_ev=eb,
+                      target_fingerprint=source.moved(target).fingerprint,target_fmax_ev_a=float(np.linalg.norm(fb[active],axis=1).max()),prefactor_hz=float(settings.get(&#x27;prefactor_hz&#x27;,1e13)),prefactor_source=&#x27;declared constant, not HTST&#x27;,event_search_complete=False)
+        return result
+    except CurvatureNotConverged as exc:
+        if settings.get(&#x27;candidate_failure_policy&#x27;,&#x27;error&#x27;)!=&#x27;reject_numerical&#x27;:raise
+        result[&#x27;numerical_failure_type&#x27;]=&#x27;curvature_not_converged&#x27;
+        return reject(&#x27;numerical_admission_failed: &#x27;+str(exc))
+    finally:
+        provider.deadline=None
+        result.update(elapsed_seconds=time.perf_counter()-start,provider=provider.metadata(),kinetic_time_assigned=False)
+        atomic_json(directory/&#x27;proof.json&#x27;,result)
+        import hashlib
+        atomic_json(directory/&#x27;manifest.json&#x27;,{&#x27;artifacts&#x27;:[{&#x27;path&#x27;:p.name,&#x27;sha256&#x27;:hashlib.sha256(p.read_bytes()).hexdigest()} for p in sorted(directory.iterdir()) if p.is_file() and p.name!=&#x27;manifest.json&#x27;]})
+</pre></details><div class="links"><a href="iron.html">← 上一页</a><a href="../practice.html">运行复现脚本</a><a href="rate.html">下一页 →</a></div><script src="../theme/experiment.js"></script><footer>离线课程 · 原版 SEAKMC 示例与后续 mlkmc 研发分开记录。归档数据不代表新一轮求力。　<a href="../guide.html">维护教程</a></footer></main><script src="../theme/catalog.js"></script><script src="../theme/platform.js"></script></html>

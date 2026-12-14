@@ -1,0 +1,14 @@
+{
+  "step": 1,
+  "source": "A",
+  "target": "B0",
+  "event_id": "E0000f",
+  "waiting_time_s": 6.04225877829134e-13,
+  "time_s": 6.04225877829134e-13,
+  "total_rate_hz": 2240352784113.5806,
+  "temperature_k": 900.0,
+  "seed": 20261206,
+  "target_fingerprint": "1fdebddf9ea27844a2998910b3622a51a85bf1c2acf8c02d6e77466da461dc49",
+  "scope": "one actual stochastic coordinate/time commit from the verified finite catalog",
+  "event_search_complete": false
+}

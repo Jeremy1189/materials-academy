@@ -1,0 +1,15 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>课程维护教程 · 材料模拟实验室</title><link rel="stylesheet" href="theme/style.css"><header data-base=""><a href="index.html">SEAKMC　材料模拟实验室</a><a href="index.html#course">原子事件</a><a href="tungsten.html">纯钨跨尺度</a><a href="practice.html">复现实验</a><a href="author.html">创建课程</a></header><main><div class="eyebrow">维护者教程　/　约 10 分钟</div><h1>怎样在线投稿和更新？</h1><section class="panel"><h2>老师与学生</h2><ol><li>新课点“提交研究成果”。修改时打开原课，点“更新本课”。</li><li>填写可公开内容，点击投稿，登录 GitHub 确认。可以在公开议题中补充图片及数据。长文请下载 JSON 后粘贴到议题中。</li><li>维护者核对内容后合并。通过 <a href="https://github.com/Jeremy1189/materials-academy/issues">投稿列表</a> 查看进度。</li></ol><h2>维护者</h2><p>将审核过的 JSON 放入 <a href="https://github.com/Jeremy1189/materials-academy/tree/main/modules">modules</a>，文件名与 slug 对应。图片放 assets，数据放 evidence。在分支中提交，合并到 main 后查看 Actions 自动构建。纯钨原课按议题标注的编号在 course.js 中更新。</p></section>
+<p>网站由静态文件构成。浏览无需安装环境，新增课程只需要 Python 3.10 或更新版本，不必安装求解器。建议先在一份副本里试做。</p>
+<div class="split"><section class="panel"><h2>第一步　生成自己的课程</h2><p>打开编辑器，观察右侧示例预览。把标题改成自己的研究问题，依次说明输入、操作、结果，最后写一道自测题。</p><a class="cta" href="author.html">打开课程编辑器</a><a download href="template.json">下载最小模板</a></section>
+<section class="panel"><h2>第二步　放入对应目录</h2><pre>modules/my-first-case.json
+assets/my-case.gif
+evidence/my-data.csv</pre><p>只有课程文件必填。图片填 assets/my-case.gif，证据填 my-data.csv。优先用英文文件名，不要填写电脑绝对路径。只分发经过许可且不含敏感信息的资料。</p></section></div>
+<h2>第三步　生成并检查</h2><p>打开网站根目录的终端，运行以下命令。Windows 可以直接双击 build.cmd。</p>
+<pre>python build.py
+python check.py</pre>
+<p>重新打开 index.html，默认示例排在原子模块的自编案例之后。点击题目查看答案。若 slug 重复，请换一个短名称。移除课程时将 JSON 移出 modules，重新生成，原输出页不会自动删除，发布前只保留需要的页面。</p>
+<h2>第四步　同事如何复用你的成果</h2>
+<p>把新增 JSON、对应图片、证据文件交给维护者，或分享整套离线目录。可以复用别人的布局，计算仍需附上温度、材料、数据来源、单位与验证边界。不要把测试数字写成真实结果。</p>
+<details open><summary>文件结构与可复用组件</summary><ul><li>编辑器可指定模块。手写 JSON 时可用 group 指定 atomic、gpu、okmc、srscd、cd、compare、ddd、properties 或 practice。新建整组时同步修改 theme/groups.json 和编辑器下拉菜单。catalog.js 自动生成。</li><li>modules/*.json 每节一个文件。slug 决定 pages 下的文件名，order 决定顺序。标题和内容用纯文字，生成器会转义 HTML。</li><li>theme/style.css 控制外观。theme/index.html、guide.html、practice.html 和 author.html 是四个页面的源模板。不要直接编辑生成的页面。</li><li>不填 widget 时生成通用表格。复制 modules/saddle.json 使用 profile 四列数值，依次为图像、能量、相对能量和力。clock 为步号、势垒、等待、累计。scale 为卡数、搜索秒数、整阶段秒数、搜索倍率。rate 固定对应纯钨事件，不直接复用到其他材料。</li><li>新增交互类型请同时修改 build.py 中的校验、theme/experiment.js 的绘制和 check.py 的测试。原来的 38 节在 tungsten.html，使用 course.js 和 ui.js 独立维护。</li></ul></details>
+<h2>练习　把两个等待时间加起来</h2><p>无需填表也可以先看完整例子。执行 python check.py 会在临时目录试装模板，检验新页面、导航以及错误输入。不会改动现有课程。</p><a href="example.html">打开新课示范页 →</a>
+<footer>离线课程 · 原版 SEAKMC 示例与后续 mlkmc 研发分开记录。归档数据不代表新一轮求力。　<a href="guide.html">维护教程</a></footer></main><script src="theme/catalog.js"></script><script src="theme/platform.js"></script></html>

@@ -1,0 +1,872 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>从一颗原子学会 SEAKMC · 材料模拟实验室</title><link rel="stylesheet" href="../theme/style.css"><header data-base="../"><a href="../index.html">SEAKMC　材料模拟实验室</a><a href="../index.html#course">原子事件</a><a href="../tungsten.html">纯钨跨尺度</a><a href="../practice.html">复现实验</a><a href="../author.html">创建课程</a></header><main><div class="eyebrow">原子事件课程　/　01　共 10 节</div><h1>从一颗原子学会 SEAKMC</h1><p>普通动力学蒙特卡洛需要知道哪些事件可能发生。自演化原子动力学蒙特卡洛（SEAKMC）从当前原子构型出发，在缺陷附近寻找新路径。</p><div class="split"><section class="panel"><h2>跟着做</h2><ol><li>找位置。先用理想晶格或局部邻居识别偏离正常排列的原子。把需要优化的一小片原子称为活动区。</li><li>找出口。从同一初态尝试不同方向，求出能量山口，即鞍点。检查这个山口是否连接两个稳定构型。</li><li>选一步。合格路径组成事件目录。按速率随机选一个事件，更新原子坐标和物理时间。新状态可以重新搜索。</li></ol></section><div><img alt="归档演示动画" src="../media/3_0a.gif"><small>纯钨交接示意，两个保存端点</small></div></div><section class="panel"><h2>动手核对</h2><div class="wide"><table><thead><tr><th>步骤</th><th>打开源码找什么</th><th>得到什么</th></tr></thead><tbody><tr><td>定位</td><td>run_seakmc</td><td>当前构型</td></tr><tr><td>搜索</td><td>data_find_saddlepoints</td><td>候选事件</td></tr><tr><td>提交</td><td>run_KMC</td><td>新状态与时钟</td></tr></tbody></table></div></section><details><summary>先想一想　找了 12 条候选路径，物理时钟前进了 12 次吗？</summary><p>没有。搜索、优化和验收都不推进 KMC 时钟。只有选定并提交跃迁才推进一步。原版 seakmc_p 和后续 mlkmc 离晶格内核分别展示，二者不共用一份执行记录。</p></details><h2>查原始记录与程序</h2><details><summary>Process.py</summary><a href="../evidence/Process.py" download>保存原文件</a><pre>import os
+import shutil
+import time
+
+import numpy as np
+import pandas as pd
+from mpi4py import MPI
+
+import seakmc_p.datasps.DataKMC as dataKMC
+import seakmc_p.datasps.DataSPS as dataSPS
+import seakmc_p.datasps.PreSPS as preSPS
+import seakmc_p.datasps.ReCalibrate as myRecal
+import seakmc_p.general.DataOut as dataout
+import seakmc_p.process.DataDyn as mydatadyn
+from seakmc_p.core.data import SeakmcData
+from seakmc_p.input.Input import SP_COMPACT_HEADER4Delete, SP_DATA_HEADER
+from seakmc_p.kmc.KMC import SuperBasin
+from seakmc_p.restart.Restart import RESTART
+from seakmc_p.spsearch.SaddlePoints import Data_SPs
+from seakmc_p.mpiconf.error_exit import error_exit
+
+comm_world = MPI.COMM_WORLD
+rank_world = comm_world.Get_rank()
+size_world = comm_world.Get_size()
+
+
+def run_seakmc(thissett, seakmcdata, object_dict, Eground, thisRestart):
+    out_paths = object_dict[&#x27;out_paths&#x27;]
+    force_evaluator = object_dict[&#x27;force_evaluator&#x27;]
+    LogWriter = object_dict[&#x27;LogWriter&#x27;]
+    thisSummary = object_dict[&#x27;thisSummary&#x27;]
+    DFWriter = object_dict[&#x27;DFWriter&#x27;]
+
+    THIS_PATH = out_paths[-1]
+    thisExports = thisSummary.export_dict
+
+    if thisRestart is None:
+        simulation_time = 0.0
+        thisSuperBasin = SuperBasin([], thissett.kinetic_MC[&quot;Temp&quot;])
+        thisSuperBasin.initialization()
+        DefectBank_list = []
+        if thissett.defect_bank[&quot;LoadDB&quot;]:
+            DefectBank_list = preSPS.load_DefectBanks(thissett.defect_bank, out_paths[2],
+                                                      significant_figures=thissett.system[&quot;significant_figures&quot;])
+        istep_this = 0
+    else:
+        thisSuperBasin = thisRestart.thisSuperBasin
+        DefectBank_list = thisRestart.DefectBank_list
+        istep_this = thisRestart.istep_this
+        simulation_time = thisRestart.simulation_time
+        if thissett.system[&quot;Restart&quot;][&quot;Reset_Simulation_Time&quot;]: simulation_time = 0.0
+
+    if isinstance(thissett.active_volume[&quot;DefectCenter4RT_SetMolID&quot;], list):
+        last_de_center = thissett.active_volume[&quot;DefectCenter4RT_SetMolID&quot;]
+    else:
+        last_de_center = None
+
+    comm_world.Barrier()
+
+    for istep in range(istep_this, thissett.kinetic_MC[&#x27;NSteps&#x27;]):
+        if rank_world == 0:
+            tickmc = time.time()
+            DFWriter.init_deleted_SPs(istep)
+            DFWriter.init_SPs(istep)
+            logstr = f&quot;istep KMC: {istep}&quot;
+            LogWriter.write_data(logstr)
+
+        if thisRestart is None:
+            seakmcdata.get_defects(LogWriter, last_de_center=last_de_center)
+            dataout.visualize_data_AVs(thissett.visual, seakmcdata, istep, out_paths[1])
+            emptya = np.array([], dtype=int)
+            AVitags = [emptya for i in range(seakmcdata.ndefects)]
+            DataSPs = Data_SPs(istep, seakmcdata.ndefects)
+            DataSPs.initialization()
+            df_delete_SPs = pd.DataFrame(columns=SP_COMPACT_HEADER4Delete)
+            undo_idavs = np.arange(seakmcdata.ndefects, dtype=int)
+            finished_AVs = 0
+            if rank_world == 0:
+                logstr = (f&quot;The ground energy is &quot;
+                          f&quot;{round(Eground, thissett.system[&#x27;float_precision&#x27;])} eV at {istep} KMC step!&quot;)
+                logstr += &quot;\n&quot; + f&quot;There are {seakmcdata.ndefects} defects (active volumes) in data at {istep} KMC step!&quot;
+                logstr += &quot;\n&quot; + (f&quot;The fractional coords of the defect center are &quot;
+                                  f&quot;{np.around(seakmcdata.de_center, decimals=thissett.system[&#x27;float_precision&#x27;])} &quot;
+                                  f&quot;at {istep} KMC step!&quot;)
+                logstr += &quot;\n&quot;
+                LogWriter.write_data(logstr)
+        else:
+            DataSPs = thisRestart.DataSPs
+            AVitags = thisRestart.AVitags
+            df_delete_SPs = thisRestart.df_delete_SPs
+            undo_idavs = thisRestart.undo_idavs
+            finished_AVs = thisRestart.finished_AVs
+            thisRestart = None
+            if rank_world == 0:
+                thisdf = pd.DataFrame()
+                for i in range(len(DataSPs.df_SPs)):
+                    if len(DataSPs.df_SPs[i]) &gt; 0:
+                        thisdf = pd.concat([thisdf, DataSPs.df_SPs[i]], ignore_index=True)
+                if len(thisdf) == 0:
+                    thisdf = pd.DataFrame(columns=SP_DATA_HEADER)
+                DFWriter.write_SPs(thisdf, idstart=0, mode=&quot;w&quot;)
+                DFWriter.write_deleted_SPs(df_delete_SPs, idstart=0, mode=&quot;w&quot;)
+                logstr = &quot;There are &quot; + str(len(undo_idavs)) + &quot; undo defects (active volumes) in data!&quot;
+                LogWriter.write_data(logstr)
+
+        comm_world.Barrier()
+
+        DataSPs, AVitags, df_delete_SPs = dataSPS.data_find_saddlepoints(istep, thissett, seakmcdata, DefectBank_list,
+                                                                         thisSuperBasin, Eground,
+                                                                         DataSPs, AVitags, df_delete_SPs, undo_idavs,
+                                                                         finished_AVs, simulation_time, object_dict)
+
+        seakmcdata.to_atom_style()
+        seakmcdata.velocities = None
+        seakmcdata.defects = None
+        seakmcdata.def_atoms = []
+        seakmcdata.precursors = None
+        seakmcdata.precursor_atoms = []
+        seakmcdata.precursor_neighbors = None
+        seakmcdata.atoms_ghost = None
+        seakmcdata.natoms_ghost = 0
+
+        os.chdir(THIS_PATH)
+
+        if thissett.saddle_point[&quot;CalBarrsInData&quot;]:
+            DataSPs, df_delete_this = myRecal.recalibrate_energy(thissett, DataSPs, seakmcdata, AVitags, Eground,
+                                                                 object_dict)
+            if rank_world == 0:
+                df_delete_SPs = preSPS.update_df_delete_SPs(df_delete_SPs, df_delete_this, DFWriter)
+
+        df_delete_this = None
+        if DataSPs.nSP &lt;= 0:
+            errormsg = &quot;###  No saddle point found! ###&quot;
+            error_exit(errormsg)
+
+        if rank_world == 0:
+            if (thissett.system[&quot;Restart&quot;][&quot;WriteRestart&quot;] and
+                    istep % thissett.system[&quot;Restart&quot;][&quot;KMCStep4Restart&quot;] == 0):
+                thisRestart = RESTART(istep, seakmcdata.ndefects, DefectBank_list, thisSuperBasin, seakmcdata, Eground,
+                                      DataSPs, AVitags, df_delete_SPs, np.array([], dtype=int), simulation_time)
+                thisRestart.to_file()
+                thisRestart = None
+
+            logstr = &quot;\n&quot; + &quot;In KMC step ...&quot;
+            LogWriter.write_data(logstr)
+            thisExports[&quot;ground_energy&quot;] = Eground
+            simulation_time, thiskmc, thisSuperBasin, thisExports = dataKMC.run_KMC(istep, thisSuperBasin,
+                                                                                    seakmcdata, AVitags, DataSPs,
+                                                                                    thissett, simulation_time,
+                                                                                    thisExports, LogWriter)
+            thisSummary.update_data(thisExports)
+            thisSummary.write_data()
+
+            this_simulation_time = thiskmc.timeelapse
+            dataout.write_prob_to_file(thissett.visual, thiskmc, DataSPs, istep, out_paths[4],
+                                       VerySmallNumber=thissett.system[&quot;VerySmallNumber&quot;])
+            sel_SPs = dataout.get_sel_SPs_for_out(thissett.visual, thiskmc, DataSPs)
+        else:
+            sel_SPs = None
+            this_simulation_time = None
+            thisExports = None
+
+        comm_world.Barrier()
+        sel_SPs = comm_world.bcast(sel_SPs, root=0)
+        this_simulation_time = comm_world.bcast(this_simulation_time, root=0)
+        thisExports = comm_world.bcast(thisExports, root=0)
+        if len(sel_SPs) &gt; 0:
+            dataout.visualize_data_SPs(thissett.visual, seakmcdata, AVitags, DataSPs, sel_SPs, istep, out_paths[1])
+        else:
+            if rank_world == 0: dataout.visualize_data_SPs_Superbasin(thissett.visual, thiskmc, thisSuperBasin, istep,
+                                                                      out_paths[1])
+
+        comm_world.Barrier()
+        DataSPs = None
+        sel_SPs = None
+
+        if rank_world == 0:
+            last_de_center = thiskmc.update_last_defect_center(thisSuperBasin)
+            if isinstance(thissett.active_volume[&quot;DefectCenter4RT_SetMolID&quot;], list):
+                last_de_center = thissett.active_volume[&quot;DefectCenter4RT_SetMolID&quot;]
+            seakmcdata = thiskmc.update_coords4relaxation(thisSuperBasin)
+            thisSuperBasin.prepare_next(thissett.kinetic_MC)
+            AVitags = None
+            thiskmc = None
+            logstr = &quot;Relaxing the structure ...&quot;
+        else:
+            last_de_center = None
+            AVitags = None
+            thisSuperBasin = None
+            AVitags = None
+            thiskmc = None
+            seakmcdata = None
+
+        comm_world.Barrier()
+        seakmcdata = comm_world.bcast(seakmcdata, root=0)
+        last_de_center = comm_world.bcast(last_de_center, root=0)
+
+        nproc_task = thissett.force_evaluator[&#x27;nproc&#x27;]
+        [Eground, relaxed_coords, isValid, errormsg] = mydatadyn.data_dynamics(&quot;OPT&quot;, force_evaluator, seakmcdata, 1,
+                                                                               nactive=seakmcdata.natoms,
+                                                                               nproc_task=nproc_task,
+                                                                               thisExports=thisExports)
+
+        if rank_world == 0:
+            for f in os.listdir(&quot;Runner_0/&quot;):
+                for i in range(len(thissett.force_evaluator[&quot;OutFileHeaders&quot;])):
+                    if thissett.force_evaluator[&quot;OutFileHeaders&quot;][i] in f:
+                        shutil.copy(&quot;Runner_0/&quot; + f, out_paths[1] + &quot;/KMC_&quot; + str(istep + 1) + &quot;_&quot; + f)
+
+        seakmcdata = SeakmcData.from_file(&quot;Runner_0/tmp1.dat&quot;, atom_style=thissett.data[&#x27;atom_style_after&#x27;])
+        seakmcdata.assert_settings(thissett)
+        seakmcdata.to_atom_style()
+        seakmcdata.velocities = None
+        if rank_world == 0:
+            if thissett.visual[&quot;Write_Data_SPs&quot;][&quot;Write_KMC_Data&quot;]:  seakmcdata.to_lammps_data(
+                out_paths[1] + &quot;/&quot; + &quot;KMC_&quot; + str(istep + 1) + &quot;.dat&quot;, to_atom_style=True)
+
+            tockmc = time.time()
+            logstr += &quot;\n&quot; + &quot;KMC &quot; + str(istep) + &quot;th step is finished.&quot;
+            logstr += &quot;\n&quot; + (f&quot;Time step for {istep} KMC step: &quot;
+                              f&quot;{round(this_simulation_time, thissett.system[&#x27;float_precision&#x27;])} ps&quot;)
+            logstr += &quot;\n&quot; + (f&quot;Summed time steps after {istep} &quot;
+                              f&quot;KMC step: {round(simulation_time, thissett.system[&#x27;float_precision&#x27;])} ps&quot;)
+            logstr += &quot;\n&quot; + (f&quot;Real time cost for {istep} &quot;
+                              f&quot;KMC step: {round(tockmc - tickmc, thissett.system[&#x27;float_precision&#x27;])} s&quot;)
+            logstr += &quot;\n&quot; + &quot;===================================================================&quot;
+            LogWriter.write_data(logstr)
+
+        comm_world.Barrier()
+
+    return simulation_time
+</pre></details><details><summary>KMC.py</summary><a href="../evidence/KMC.py" download>保存原文件</a><pre>import copy
+import numpy as np
+import pandas as pd
+import scipy.linalg
+from mpi4py import MPI
+
+from seakmc_p.core.util import mat_mag
+from seakmc_p.input.Input import SP_KMC_HEADER, SP_DATA_HEADER
+from seakmc_p.input.Input import SP_KMC_SELECTED_HEADER, NENTRY_SELECTED_HEADER, NDISPARRAY, SEQUENCE_DISPARRAY
+from seakmc_p.mpiconf.error_exit import error_exit
+
+__author__ = &quot;Tao Liang&quot;
+__copyright__ = &quot;Copyright 2021&quot;
+__version__ = &quot;1.0&quot;
+__maintainer__ = &quot;Tao Liang&quot;
+__email__ = &quot;&quot;
+__date__ = &quot;October 7th, 2021&quot;
+
+comm_world = MPI.COMM_WORLD
+rank_world = comm_world.Get_rank()
+size_world = comm_world.Get_size()
+
+KB = 8.617333262145e-5
+
+
+class Basin:
+    def __init__(
+            self,
+            id,
+            istep,
+            data,
+            AVitags,
+            DataSPs,
+            sett,
+            VerySmallNumber=1.0e-20,
+    ):
+        self.id = id
+        self.istep = istep
+        self.data = data
+        self.AVitags = AVitags
+        self.sett = sett
+        self.VerySmallNumber = VerySmallNumber
+        self.temp = self.sett[&quot;Temp&quot;]
+
+        self.nAV = len(DataSPs.idavs)
+        self.nSP = DataSPs.nSP
+        if self.nSP &lt;= 0:
+            errormsg = &quot;No saddle point in KMC step!&quot;
+            error_exit(errormsg)
+
+        self.localiba = np.array([self.id] * self.nSP, dtype=int)
+        self.localiav = np.array(DataSPs.localiav, dtype=int)
+        self.localisp = np.arange(self.nSP, dtype=int)
+        self.ispstart = np.array(DataSPs.ispstart, dtype=int)
+        self.idavs = np.array(DataSPs.idavs, dtype=int)
+        ##self.freqs = np.concatenate(DataSPs.freqs).flatten()
+        self.barrs = np.array([])
+        self.freqs = np.array([])
+        self.bias = np.array([])
+        self.meanpref = 0.0
+        for iav in range(self.nAV):
+            prefs = DataSPs.df_SPs[iav][&quot;prefactor&quot;].to_numpy()
+            barrs = DataSPs.df_SPs[iav][&quot;barrier&quot;].to_numpy()
+            thisbias = DataSPs.df_SPs[iav][&quot;ebias&quot;].to_numpy()
+            thisfreqs = np.multiply(prefs, np.exp(np.divide(-barrs, KB * self.temp)))
+            self.barrs = np.append(self.barrs, barrs)
+            self.bias = np.append(self.bias, thisbias)
+            self.freqs = np.append(self.freqs, thisfreqs)
+            self.meanpref += np.sum(prefs)
+        self.sumfreq = np.sum(self.freqs)
+        if self.sumfreq &lt;= self.VerySmallNumber: self.sumfreq = self.VerySmallNumber
+        self.disps = copy.deepcopy(DataSPs.disps)
+        self.fdisps = copy.deepcopy(DataSPs.fdisps)
+        self.meanpref = self.meanpref / self.nSP
+        if self.sett[&quot;Sorting&quot;]:
+            inds = np.flip(np.argsort(self.freqs))
+            self.freqs = np.take_along_axis(self.freqs, inds, axis=0)
+            self.localiav = np.take_along_axis(self.localiav, inds, axis=0)
+            self.localisp = np.take_along_axis(self.localisp, inds, axis=0)
+
+    def __str__(self):
+        return &quot;Basin id is ({}).&quot;.format(self.id)
+
+    def __repr__(self):
+        return self.__str__()
+
+
+class SuperBasin:
+    def __init__(
+            self,
+            Basin_list,
+            temp,
+    ):
+        self.Basin_list = Basin_list
+        self.temp = temp
+
+    def initialization(self):
+        self.now = 0
+        self.fbarr = 0.0
+        self.bbarr = 0.0
+        self.frate = 1.0
+        self.brate = 1.0
+        self.nBasin = len(self.Basin_list)
+        self.meantimes = np.array([])
+        self.transit = np.eye(1) - np.eye(1)
+        self.mrtimes = np.zeros(1)
+        self.sumtime = np.sum(self.mrtimes)
+        self.iba_sels = []
+        self.iav_sels = []
+        self.isp_sels = []
+        self.isRelease = False
+        self.nSP = 0
+        self.meanpref = 0.0
+
+    def update_transition_matrix(self, ibl, ibn, fr, br, nsumfreq):
+        if isinstance(fr, float) or isinstance(fr, int):
+            self.transit[ibn][ibl] = fr / self.Basin_list[ibl].sumfreq
+        if isinstance(br, float) or isinstance(br, int):
+            self.transit[ibl][ibn] = br / nsumfreq
+
+    def add_transition_matrix(self, ibl, ibn, fr):
+        n = self.transit.shape[0]
+        a = np.zeros((n, 1))
+        self.transit = np.append(self.transit, a, axis=1)
+        n = self.transit.shape[1]
+        a = np.zeros((1, n))
+        self.transit = np.append(self.transit, a, axis=0)
+        if isinstance(fr, float) or isinstance(fr, int):
+            self.transit[ibn][ibl] = fr / self.Basin_list[ibl].sumfreq
+        #if isinstance(br, float) or isinstance(br, int):
+        #    self.transit[ibl][ibn] = br/self.Basin_list[ibn].sumfreq
+
+    def compute_mean_residence_time(self, idnow):
+        n = self.transit.shape[0]
+        inDelta = np.zeros(n)
+        inDelta[idnow] = 1.0
+        ainv = scipy.linalg.inv(np.eye(n) - self.transit)
+        self.mrtime = np.multiply(self.meantimes, np.dot(inDelta, ainv.T))
+        self.sumtime = np.sum(self.mrtime)
+
+    def insert_Basin(self, thisBasin):
+        self.Basin_list.append(thisBasin)
+        self.meantimes = np.append(self.meantimes, [1.0 / thisBasin.sumfreq])
+        self.meanpref = self.meanpref * self.nSP + thisBasin.meanpref * thisBasin.nSP
+        self.nSP += thisBasin.nSP
+        self.meanpref = self.meanpref / self.nSP
+        #print(f&quot;meanpref:{self.meanpref} nsp:{self.nSP}&quot;)
+        #print(&quot;===&quot;)
+        self.now = thisBasin.id
+        self.nBasin += 1
+
+    def remove_backward_SP(self, thisBasin, Tol4Disp=0.1, Tol4Barr=0.02, ForwardRate=&quot;NA&quot;, Handle_no_Backward=&quot;OUT&quot;):
+        if self.nBasin &lt; 1:
+            return True
+        else:
+            iblast = self.iba_sels[len(self.iba_sels) - 1]
+            iavlast = self.iav_sels[len(self.iba_sels) - 1]
+            isplast = self.isp_sels[len(self.isp_sels) - 1]
+            blast = self.Basin_list[iblast]
+            idavlast = blast.idavs[iavlast]
+            itaglast0 = blast.AVitags[idavlast][0]
+            lastatomid = int(blast.data.atoms.index[itaglast0])
+            #lastatom = blast.data.atoms.loc[lastatomid].to_dict()
+            #lastxyz = np.array([lastatom[&#x27;x&#x27;], lastatom[&#x27;y&#x27;], lastatom[&#x27;z&#x27;]])
+            #lastxyzn = np.dot(blast.data.box.inv_matrix.T, lastxyz.T)
+            lasttags = blast.data.atoms.index.to_numpy()
+            lastatomarray = blast.data.atoms_to_array(blast.data.atoms, OutIndex=True)
+
+            tags = thisBasin.data.atoms.index.to_numpy()
+            thisatomarray = thisBasin.data.atoms_to_array(thisBasin.data.atoms, OutIndex=True)
+            potAVs = np.zeros(thisBasin.nAV, dtype=bool)
+            isBackward = False
+            for iav in range(thisBasin.nAV):
+                if not potAVs[iav] and not isBackward:
+                    idav = thisBasin.idavs[iav]
+                    itags = thisBasin.AVitags[idav]
+                    ispstart = thisBasin.ispstart[iav]
+                    ispend = thisBasin.ispstart[iav + 1]
+                    thisna = thisBasin.fdisps[ispstart].shape[1]
+                    itags = itags[0:thisna]
+                    thistags = tags[itags]
+                    try:
+                        idx = np.where(thistags == lastatomid)
+                        idx = idx[0][0]
+                    except:
+                        idx = -1
+                    if idx != -1:
+                        commons, lastind, thisind = np.intersect1d(lasttags, thistags, return_indices=True)
+                        lastarray = lastatomarray[lastind]
+                        lastxyzns = np.vstack((lastarray[&#x27;x&#x27;], lastarray[&#x27;y&#x27;], lastarray[&#x27;z&#x27;]))
+                        lastxyzns = np.dot(blast.data.box.inv_matrix.T, lastxyzns)
+                        thisarray = thisatomarray[itags]
+                        thisarray = thisarray[thisind]
+                        thisxyzs = np.vstack((thisarray[&#x27;x&#x27;], thisarray[&#x27;y&#x27;], thisarray[&#x27;z&#x27;]))
+                        for isp in range(ispstart, ispend):
+                            if isp in thisBasin.localisp:
+                                thisbarr = thisBasin.barrs[isp]
+                                if abs(thisbarr - self.bbarr) &gt;= Tol4Barr:
+                                    pass
+                                else:
+                                    thisdisp = thisBasin.fdisps[isp][:, 0:thisna]
+                                    thisdisp = thisdisp[:, thisind]
+                                    thisdisp = thisdisp.astype(float)
+                                    thisxyzns = thisxyzs + thisdisp
+                                    thisxyzns = np.dot(thisBasin.data.box.inv_matrix.T, thisxyzns)
+                                    thisdiff = thisxyzns - lastxyzns - np.around(thisxyzns - lastxyzns)
+                                    #diffs = np.sum(np.dot(thisdiff.T, thisBasin.data.box.matrix)**2, axis=1)
+                                    #maxdiff = np.sqrt(np.max(diffs))
+                                    diffs = np.dot(thisdiff.T, thisBasin.data.box.matrix)
+                                    maxdiff = np.max(np.absolute(diffs))
+                                    if maxdiff &lt;= Tol4Disp:
+                                        isBackward = True
+                                        ind = np.where(thisBasin.localisp == isp)
+                                        ind = ind[0][0]
+                                        br = thisBasin.freqs[ind]
+                                        thisBasin.freqs = np.delete(thisBasin.freqs, ind)
+                                        thisBasin.localiba = np.delete(thisBasin.localiba, ind)
+                                        thisBasin.localiav = np.delete(thisBasin.localiav, ind)
+                                        thisBasin.localisp = np.delete(thisBasin.localisp, ind)
+                                        thisBasin.nSP -= 1
+                                        self.update_transition_matrix(iblast, thisBasin.id, ForwardRate, br,
+                                                                      thisBasin.sumfreq)
+                            else:
+                                pass
+                    potAVs[iav] = True
+
+            if not isBackward:
+                if &quot;IN&quot; in Handle_no_Backward.upper():
+                    br = thisBasin.meanpref * np.exp(np.divide(-self.bbarr, KB * self.temp))
+                    if thisBasin.id &lt; self.nBasin:
+                        nsumfreq = self.Basin_list[thisBasin.id].sumfreq + br
+                        r = self.Basin_list[thisBasin.id].sumfreq / nsumfreq
+                        self.Basin_list[thisBasin.id].sumfreq = nsumfreq
+                        self.meantimes[thisBasin.id] = 1.0 / self.Basin_list[thisBasin.id].sumfreq
+                        for i in range(self.transit.shape[0]):
+                            self.transit[i][thisBasin.id] *= r
+                    else:
+                        nsumfreq = thisBasin.sumfreq + br
+                    self.update_transition_matrix(iblast, thisBasin.id, ForwardRate, br, nsumfreq)
+                else:
+                    self.Basin_list = []
+                    self.initialization()
+            return isBackward
+
+    def update_info(self, iba, isp, fb, bb):
+        ind = np.where(self.Basin_list[iba].localisp == isp)
+        ind = ind[0][0]
+        self.Basin_list[iba].freqs = np.delete(self.Basin_list[iba].freqs, ind)
+        self.Basin_list[iba].localiba = np.delete(self.Basin_list[iba].localiba, ind)
+        self.Basin_list[iba].localiav = np.delete(self.Basin_list[iba].localiav, ind)
+        self.Basin_list[iba].localisp = np.delete(self.Basin_list[iba].localisp, ind)
+        self.fbarr = fb
+        self.bbarr = bb
+        self.frate = self.Basin_list[iba].meanpref * np.exp(np.divide(-fb, KB * self.temp))
+        self.brate = self.Basin_list[iba].meanpref * np.exp(np.divide(-bb, KB * self.temp))
+        self.now = iba
+        self.Basin_list[iba].nSP -= 1
+
+    def check_isVisit(self, iba, iav, isp, Tol4Disp=0.1, Tol4Barr=0.03):
+        isVisit = False
+        if self.nBasin &lt;= 2:
+            pass
+        else:
+            thisBasin = self.Basin_list[iba]
+            idav = thisBasin.idavs[iav]
+            thisdata = copy.deepcopy(thisBasin.data)
+            thisdata.update_coords_from_disps(idav, (thisBasin.fdisps[isp]).astype(float), thisBasin.AVitags,
+                                              Reset_MolID=False)
+            thistags = thisdata.atoms.index.to_numpy()
+            thisxyzns = np.vstack((thisdata.atoms[&#x27;x&#x27;], thisdata.atoms[&#x27;y&#x27;], thisdata.atoms[&#x27;z&#x27;]))
+            thisxyzns = np.dot(thisdata.box.inv_matrix.T, thisxyzns)
+            thisdata = None
+            for ib in range(self.nBasin):
+                if isVisit:
+                    pass
+                else:
+                    if iba == ib:
+                        pass
+                    else:
+                        bas = self.Basin_list[ib]
+                        t = bas.data.atoms.index.to_numpy()
+                        commons, cind, thisind = np.intersect1d(t, thistags, return_indices=True)
+                        cxyzns = np.vstack((bas.data.atoms[&#x27;x&#x27;], bas.data.atoms[&#x27;y&#x27;], bas.data.atoms[&#x27;z&#x27;]))
+                        cxyzns = np.dot(bas.data.box.inv_matrix.T, cxyzns)
+                        cxyzns = cxyzns[:, cind]
+                        txyzns = thisxyzns[:, thisind]
+
+                        thisdiff = txyzns - cxyzns - np.around(txyzns - cxyzns)
+                        diffs = np.sum(np.dot(thisdiff.T, thisBasin.data.box.matrix) ** 2, axis=1)
+                        maxdiff = np.sqrt(np.max(diffs))
+                        if maxdiff &lt;= Tol4Disp:
+                            self.remove_backward_SP(bas, Tol4Disp=Tol4Disp, Tol4Barr=Tol4Barr,
+                                                    ForwardRate=self.frate, Handle_no_Backward=&quot;STAYIN&quot;)
+                            self.now = bas.id
+                            isVisit = True
+            return isVisit
+
+    def prepare_next(self, sett):
+        if sett[&quot;AccStyle&quot;][0:3].upper() == &quot;MRM&quot;:
+            if isinstance(sett[&quot;NMaxBasin&quot;], int):
+                if self.nBasin &gt;= sett[&quot;NMaxBasin&quot;]: self.isRelease = True
+            if self.isRelease:
+                self.Basin_list = []
+                self.initialization()
+            else:
+                self.add_transition_matrix(self.now, self.nBasin, self.frate)
+        else:
+            self.Basin_list = []
+            self.initialization()
+
+
+class DataKMC:
+    def __init__(
+            self,
+            id,
+            sett,
+            float_precision=3,
+    ):
+        self.id = id
+        self.sett = sett
+        self.float_precision = float_precision
+        self.temp = self.sett[&quot;Temp&quot;]
+
+    def initialization(self, thisSuperBasin, thisBasin):
+        if thisBasin.nSP &lt;= 1:
+            thisSuperBasin.Basin_list = []
+            thisSuperBasin.nBasin = 0
+            thisSuperBasin.initialization()
+            thisBasin.id = 0
+            thisBasin.localiba = np.array([thisBasin.id] * thisBasin.nSP, dtype=int)
+
+        isBackward = thisSuperBasin.remove_backward_SP(thisBasin,
+                                                       Tol4Disp=self.sett[&quot;Tol4Disp&quot;], Tol4Barr=self.sett[&quot;Tol4Barr&quot;],
+                                                       ForwardRate=&quot;NA&quot;,
+                                                       Handle_no_Backward=self.sett[&quot;Handle_no_Backward&quot;])
+        if not isBackward:
+            if thisSuperBasin.nBasin == 0:
+                thisBasin.id = 0
+                thisBasin.localiba = np.array([thisBasin.id] * thisBasin.nSP, dtype=int)
+            else:
+                br = thisBasin.meanpref * np.exp(np.divide(-thisSuperBasin.bbarr, KB * thisSuperBasin.temp))
+                thisBasin.sumfreq += br
+
+        self.thisprobs = 100.0 * thisBasin.freqs / thisBasin.sumfreq
+        thisSuperBasin.insert_Basin(thisBasin)
+
+        self.nBasin = len(thisSuperBasin.Basin_list)
+        self.localiba = np.array([], dtype=int)
+        self.localiav = np.array([], dtype=int)
+        self.localisp = np.array([], dtype=int)
+        ##self.freqs = np.concatenate(DataSPs.freqs).flatten()
+        self.freqs = np.array([])
+        self.sumfreq = 0.0
+        self.nSP = 0
+        for ib in range(self.nBasin):
+            self.localiba = np.append(self.localiba, thisSuperBasin.Basin_list[ib].localiba)
+            self.localiav = np.append(self.localiav, thisSuperBasin.Basin_list[ib].localiav)
+            self.localisp = np.append(self.localisp, thisSuperBasin.Basin_list[ib].localisp)
+            self.freqs = np.append(self.freqs, thisSuperBasin.Basin_list[ib].freqs)
+            self.sumfreq += thisSuperBasin.Basin_list[ib].sumfreq
+            self.nSP += thisSuperBasin.Basin_list[ib].nSP
+
+        self.isps = np.arange(self.nSP, dtype=int)
+        self.idnow = thisBasin.id
+        self.iba_sels = []
+        self.iav_sels = []
+        self.isp_sels = []
+        self.gsp_sels = []
+        self.isels = []
+        self.timeelapse = 0.0
+        self.iter = 0
+        self.isValid = True
+
+    def __str__(self):
+        return &quot;KMCstep id is ({}).&quot;.format(self.id)
+
+    def __repr__(self):
+        return self.__str__()
+
+    def reorganization(self, thisSuperBasin):
+        self.nBasin = len(thisSuperBasin.Basin_list)
+        self.localiba = np.array([], dtype=int)
+        self.localiav = np.array([], dtype=int)
+        self.localisp = np.array([], dtype=int)
+        ##self.freqs = np.concatenate(DataSPs.freqs).flatten()
+        self.freqs = np.array([])
+        self.sumfreq = 0.0
+        self.nSP = 0
+        for ib in range(self.nBasin):
+            self.localiba = np.append(self.localiba, thisSuperBasin.Basin_list[ib].localiba)
+            self.localiav = np.append(self.localiav, thisSuperBasin.Basin_list[ib].localiav)
+            self.localisp = np.append(self.localisp, thisSuperBasin.Basin_list[ib].localisp)
+            self.freqs = np.append(self.freqs, thisSuperBasin.Basin_list[ib].freqs)
+            self.sumfreq += thisSuperBasin.Basin_list[ib].sumfreq
+            self.nSP += thisSuperBasin.Basin_list[ib].nSP
+        self.isps = np.arange(self.nSP, dtype=int)
+
+    def get_timestep(self, thisSuperBasin):
+        rnd = np.random.rand(1)
+        if self.sett[&quot;Temp&quot;] == self.sett[&quot;Temp4Time&quot;]:
+            thistime = -np.log(rnd[0]) * thisSuperBasin.sumtime
+        else:
+            logtime = np.log(thisSuperBasin.sumtime)
+            thisbarr = (np.log(thisSuperBasin.meanpref) + logtime) * KB * self.temp
+            thissumtime = 1.0 / (np.exp(-thisbarr / (KB * self.sett[&quot;Temp4Time&quot;])) * thisSuperBasin.meanpref)
+            thistime = -np.log(rnd[0]) * thissumtime
+        #thistime = 1.0*thisSuperBasin.sumtime
+        return thistime
+
+    def get_probs(self, thisSuperBasin):
+        #thisfreqs = self.freqs*np.concatenate(self.sumfreqs).flatten()/self.sumfreq
+        thisSuperBasin.compute_mean_residence_time(self.idnow)
+
+        &#x27;&#x27;&#x27;
+        print(&quot;inside get_probs&quot;)
+        print(f&quot;transit:{thisSuperBasin.transit}&quot;)
+        print(f&quot;mrtime:{thisSuperBasin.mrtime} sumtime:{thisSuperBasin.sumtime}&quot;)
+        print(f&quot;mrtime over sumtime:{thisSuperBasin.mrtime/thisSuperBasin.sumtime}&quot;)
+        print(f&quot;before freqs: {self.freqs}&quot;)
+        &#x27;&#x27;&#x27;
+
+        thisfreqs = self.freqs * thisSuperBasin.mrtime[self.localiba] / thisSuperBasin.sumtime
+        self.sumfreq = np.sum(thisfreqs)
+        self.probs = np.hstack((np.array([0]), np.cumsum(thisfreqs / self.sumfreq)))
+
+        ###print(f&quot;after freqs:{self.freqs}&quot;)
+
+        ##self.probs = np.hstack((np.array([0]), np.cumsum(self.freqs/self.sumfreq)))
+
+    def select_event(self, thisSuperBasin):
+        self.get_probs(thisSuperBasin)
+        rnd = np.random.rand(1)
+        sel = np.where(self.probs &lt; rnd[0])
+        if rnd[0] == 0.0:
+            isel = 0
+        else:
+            isel = sel[0][sel[0].shape[0] - 1]
+        return isel
+
+    def update_information(self, isel, thisSuperBasin):
+        iba = self.localiba[isel]
+        iav = self.localiav[isel]
+        isp = self.localisp[isel]
+        self.iba_sels.append(iba)
+        self.iav_sels.append(iav)
+        self.isp_sels.append(isp)
+        if iba == self.nBasin - 1: self.isels.append(isp)
+        self.freqs = np.delete(self.freqs, isel)
+        self.localiba = np.delete(self.localiba, isel)
+        self.localiav = np.delete(self.localiav, isel)
+        self.localisp = np.delete(self.localisp, isel)
+        self.isps = np.delete(self.isps, isel)
+        self.nSP -= 1
+
+        thisSuperBasin.iba_sels.append(iba)
+        thisSuperBasin.iav_sels.append(iav)
+        thisSuperBasin.isp_sels.append(isp)
+        fb = thisSuperBasin.Basin_list[iba].barrs[isp]
+        bb = fb - thisSuperBasin.Basin_list[iba].bias[isp]
+        thisSuperBasin.isRelease = True
+        self.isValid = False
+        if self.sett[&quot;AccStyle&quot;][0:3].upper() == &quot;MRM&quot;:
+            if fb &lt; self.sett[&quot;EnCut4Transient&quot;] and bb &lt; self.sett[&quot;EnCut4Transient&quot;]:
+                thisSuperBasin.isRelease = False
+                thisSuperBasin.update_info(iba, isp, fb, bb)
+                isVisit = thisSuperBasin.check_isVisit(iba, iav, isp,
+                                                       Tol4Disp=self.sett[&quot;Tol4Disp&quot;], Tol4Barr=self.sett[&quot;Tol4Barr&quot;])
+                if isVisit:
+                    self.isValid = True
+                    self.idnow = thisSuperBasin.now
+                    self.reorganization(thisSuperBasin)
+            else:
+                pass
+        else:
+            pass
+
+    def run_KMC(self, thisSuperBasin):
+        while self.isValid:
+            isel = self.select_event(thisSuperBasin)
+            self.gsp_sels.append(isel)
+            self.update_information(isel, thisSuperBasin)
+            self.timeelapse += self.get_timestep(thisSuperBasin)
+            self.iter += 1
+        return self.timeelapse
+
+    def update_last_defect_center(self, thisSuperBasin):
+        iba = self.iba_sels[len(self.iba_sels) - 1]
+        thisBasin = thisSuperBasin.Basin_list[iba]
+        return thisBasin.data.de_center
+
+    def update_coords4relaxation(self, thisSuperBasin):
+        iba = self.iba_sels[len(self.iba_sels) - 1]
+        iav = self.iav_sels[len(self.iav_sels) - 1]
+        isp = self.isp_sels[len(self.isp_sels) - 1]
+        thisBasin = thisSuperBasin.Basin_list[iba]
+        idav = thisBasin.idavs[iav]
+        thisdata = copy.deepcopy(thisBasin.data)
+        if self.sett[&quot;DispStyle&quot;][0:2].upper() == &quot;FI&quot;:
+            thisdata.update_coords_from_disps(idav, thisBasin.fdisps[isp].astype(float), thisBasin.AVitags,
+                                              Reset_MolID=False)
+        else:
+            thisdata.update_coords_from_disps(idav, thisBasin.disps[isp].astype(float), thisBasin.AVitags,
+                                              Reset_MolID=False)
+        return thisdata
+
+    def Prob_to_file(self, filename, DataSPs, DetailOut=False, fsel=&quot;SP_Details.csv&quot;, SPs4Detail=&quot;Auto&quot;,
+                     VerySmallNumber=1.0e-20):
+        float_format = &#x27;%.&#x27; + str(self.float_precision) + &#x27;f&#x27;
+
+        def init_disp_details():
+            arraylist = []
+            for i in range(NDISPARRAY * NENTRY_SELECTED_HEADER):
+                a = np.array([])
+                arraylist.append(a)
+            return arraylist
+
+        def get_disp_details(arraylist, isp, DataSPs, df_SPs, DispStyle=&quot;SP&quot;):
+            ind = SEQUENCE_DISPARRAY.index(DispStyle)
+            istart = NENTRY_SELECTED_HEADER * ind
+            if DispStyle == &quot;FI&quot;:
+                x = DataSPs.fdisps[isp].copy()
+            elif DispStyle == &quot;FS&quot;:
+                x = DataSPs.fdisps[isp].copy() - DataSPs.disps[isp]
+            else:
+                x = DataSPs.disps[isp].copy()
+
+            x2 = x * x
+            dtot = np.sum(np.sqrt(np.sum(x2, axis=0)))
+            dmags = np.sqrt(np.sum(x2, axis=1))
+            xa = np.sum(x2, axis=0)
+            idmax = np.argmax(xa)
+            dmaxs = np.array([x[0][idmax], x[1][idmax], x[2][idmax]])
+            xa = np.sqrt(x2)
+            vmaxs = np.max(xa, axis=1)
+            dsums = np.sum(x, axis=1)
+            adsums = np.sum(np.absolute(x), axis=1)
+
+            arraylist[istart] = np.append(arraylist[istart], dtot)
+            arraylist[istart + 1] = np.append(arraylist[istart + 1], mat_mag(dmags))
+            arraylist[istart + 2] = np.append(arraylist[istart + 2], mat_mag(dmaxs))
+            arraylist[istart + 3] = np.append(arraylist[istart + 3], mat_mag(dsums))
+            arraylist[istart + 4] = np.append(arraylist[istart + 4], mat_mag(adsums))
+
+            arraylist[istart + 5] = np.append(arraylist[istart + 5], dmags[0])
+            arraylist[istart + 6] = np.append(arraylist[istart + 6], dmags[1])
+            arraylist[istart + 7] = np.append(arraylist[istart + 7], dmags[2])
+            arraylist[istart + 8] = np.append(arraylist[istart + 8], dmaxs[0])
+            arraylist[istart + 9] = np.append(arraylist[istart + 9], dmaxs[1])
+            arraylist[istart + 10] = np.append(arraylist[istart + 10], dmaxs[2])
+            arraylist[istart + 11] = np.append(arraylist[istart + 11], vmaxs[0])
+            arraylist[istart + 12] = np.append(arraylist[istart + 12], vmaxs[1])
+            arraylist[istart + 13] = np.append(arraylist[istart + 13], vmaxs[2])
+            arraylist[istart + 14] = np.append(arraylist[istart + 14], dsums[0])
+            arraylist[istart + 15] = np.append(arraylist[istart + 15], dsums[1])
+            arraylist[istart + 16] = np.append(arraylist[istart + 16], dsums[2])
+            arraylist[istart + 17] = np.append(arraylist[istart + 17], adsums[0])
+            arraylist[istart + 18] = np.append(arraylist[istart + 18], adsums[1])
+            arraylist[istart + 19] = np.append(arraylist[istart + 19], adsums[2])
+            return arraylist
+
+        comm_world = MPI.COMM_WORLD
+        if comm_world.Get_rank() == 0:
+            df_SPs = pd.DataFrame(columns=SP_DATA_HEADER)
+            #print(SP_DATA_HEADER)
+            #cols = [&#x27;idav&#x27;, &#x27;idsps&#x27;, &#x27;barrier&#x27;]
+            for i in range(len(DataSPs.df_SPs)):
+                if len(DataSPs.df_SPs[i]) &gt; 0:
+                    #print(DataSPs.df_SPs[i][cols])
+                    #print(&quot;---&quot;)
+                    if len(df_SPs) == 0:
+                        df_SPs = DataSPs.df_SPs[i].copy(deep=True)
+                        df_SPs = df_SPs.reset_index(drop=True)
+                    else:
+                        df_SPs = pd.concat([df_SPs, DataSPs.df_SPs[i]], ignore_index=True)
+            #print(df_SPs[cols])
+            #print(&quot;===&quot;)
+            idavs = df_SPs[&quot;idav&quot;].to_numpy().astype(int)
+            idspss = df_SPs[&quot;idsps&quot;].to_numpy().astype(int)
+            barriers = df_SPs[&quot;barrier&quot;].to_numpy()
+            prefactors = df_SPs[&quot;prefactor&quot;].to_numpy()
+            biass = df_SPs[&quot;ebias&quot;].to_numpy()
+            dmags = df_SPs[&quot;dmag&quot;].to_numpy()
+            fdmags = df_SPs[&quot;dmagfi&quot;].to_numpy()
+            dmaxs = df_SPs[&quot;dmax&quot;].to_numpy()
+            fdmaxs = df_SPs[&quot;dmaxfi&quot;].to_numpy()
+            dsums = df_SPs[&quot;dsum&quot;].to_numpy()
+            fdsums = df_SPs[&quot;dsumfi&quot;].to_numpy()
+            rdsums = df_SPs[&quot;dsum&quot;].to_numpy() / (df_SPs[&quot;adsum&quot;].to_numpy() + VerySmallNumber)
+            frdsums = df_SPs[&quot;dsumfi&quot;].to_numpy() / (df_SPs[&quot;adsumfi&quot;].to_numpy() + VerySmallNumber)
+            isConns = df_SPs[&quot;isConnect&quot;].to_numpy().astype(int)
+            isSels = np.zeros(len(barriers), dtype=int)
+            isSels[np.array(self.isels, dtype=int)] = 1
+            marray = zip(idavs, idspss, barriers, prefactors, biass,
+                         dmags, dmaxs, dsums, rdsums,
+                         fdmags, fdmaxs, fdsums, frdsums,
+                         isConns, self.thisprobs, isSels)
+
+            array = list(tuple(marray))
+            df = pd.DataFrame(array, columns=SP_KMC_HEADER)
+            df.to_csv(filename, float_format=float_format)
+
+            if DetailOut:
+                if SPs4Detail[0:3].upper() == &quot;ALL&quot;:
+                    isels = np.arange(len(df_SPs), dtype=int)
+                else:
+                    isels = self.isels.copy()
+                isps = np.array([], dtype=int)
+                barriers = np.array([])
+                prefactors = np.array([])
+                biass = np.array([])
+
+                arraylist = init_disp_details()
+                for i in range(len(isels)):
+                    isp = isels[i]
+                    isps = np.append(isps, isp)
+                    barriers = np.append(barriers, df_SPs.at[isp, &quot;barrier&quot;])
+                    prefactors = np.append(prefactors, df_SPs.at[isp, &quot;prefactor&quot;])
+                    biass = np.append(biass, df_SPs.at[isp, &quot;ebias&quot;])
+
+                    arraylist = get_disp_details(arraylist, isp, DataSPs, df_SPs, DispStyle=&quot;SP&quot;)
+                    arraylist = get_disp_details(arraylist, isp, DataSPs, df_SPs, DispStyle=&quot;FS&quot;)
+                    arraylist = get_disp_details(arraylist, isp, DataSPs, df_SPs, DispStyle=&quot;FI&quot;)
+
+                marray = zip(isps, barriers, prefactors, biass,
+                             arraylist[0], arraylist[1], arraylist[2], arraylist[3], arraylist[4],
+                             arraylist[5], arraylist[6], arraylist[7], arraylist[8], arraylist[9],
+                             arraylist[10], arraylist[11], arraylist[12], arraylist[13], arraylist[14],
+                             arraylist[15], arraylist[16], arraylist[17], arraylist[18], arraylist[19],
+                             arraylist[20], arraylist[21], arraylist[22], arraylist[23], arraylist[24],
+                             arraylist[25], arraylist[26], arraylist[27], arraylist[28], arraylist[29],
+                             arraylist[30], arraylist[31], arraylist[32], arraylist[33], arraylist[34],
+                             arraylist[35], arraylist[36], arraylist[37], arraylist[38], arraylist[39],
+                             arraylist[40], arraylist[41], arraylist[42], arraylist[43], arraylist[44],
+                             arraylist[45], arraylist[46], arraylist[47], arraylist[48], arraylist[49],
+                             arraylist[50], arraylist[51], arraylist[52], arraylist[53], arraylist[54],
+                             arraylist[55], arraylist[56], arraylist[57], arraylist[58], arraylist[59])
+
+                array = list(tuple(marray))
+                df = pd.DataFrame(array, columns=SP_KMC_SELECTED_HEADER)
+                df.to_csv(fsel, float_format=float_format)
+</pre></details><div class="links"><a href="../index.html">← 上一页</a><a href="../practice.html">运行复现脚本</a><a href="iron.html">下一页 →</a></div><script src="../theme/experiment.js"></script><footer>离线课程 · 原版 SEAKMC 示例与后续 mlkmc 研发分开记录。归档数据不代表新一轮求力。　<a href="../guide.html">维护教程</a></footer></main><script src="../theme/catalog.js"></script><script src="../theme/platform.js"></script></html>
