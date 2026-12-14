@@ -74,3 +74,6 @@ function render(){
 }
 window.addEventListener('hashchange',render);render()
 })()
+
+const entryPoint=document.querySelector('#join')
+if(entryPoint&&window.collabURL)entryPoint.innerHTML='<a class="cta" href="'+window.collabURL+'">注册 / 登录研究空间</a>　注册后请老师确认入组，保存草稿后提交审核。'

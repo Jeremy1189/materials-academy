@@ -9,4 +9,4 @@ ddd:['位错动力学 · 微结构力学','标定七空位团簇的位错越障�
 properties:['材料性能 · 实验验证','复查硬度预测偏差最大的工况','用同批样品检验硬度、体积和热导率变化','提供匿名化试样编号、工况、基线和测量误差。'],
 practice:['开放教学 · 计算复现','在独立环境重放已有案例','补充跨平台安装教程与自动测试','附软件版本、运行命令、校验结果及失败说明。']
 }
-window.collabURL=''
+window.collabURL='https://materials-academy-space.group-backend.workers.dev/'
