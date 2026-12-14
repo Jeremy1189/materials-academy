@@ -4,7 +4,7 @@ from pathlib import Path
 class Links(HTMLParser):
     def handle_starttag(self,tag,attrs):
         for key,v in attrs:
-            if key in ('href','src') and v and not v.startswith(('#','http','data:')):
+            if key in ('href','src') and v and not v.startswith(('#','http','mailto:','data:')):
                 if not (self.page.parent/v.split('#')[0]).is_file():raise ValueError(str(self.page)+' '+v)
 base=build.base
 for f in [base/n for n in ['index.html','author.html','practice.html','example.html','guide.html','tungsten.html']]+list((base/'pages').glob('*.html')):
